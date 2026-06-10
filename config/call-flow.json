@@ -1,0 +1,120 @@
+{
+  "name": "hitomono-chiki-appointment-confirmation",
+  "version": "1.0.0",
+  "purpose": "初回アポの日程確認・リマインド・再調整のみ。保険/商品の勧誘・説明は禁止。",
+  "language": "ja-JP",
+  "tone": "polite_warm_no_pressure",
+  "variables": ["事業者名", "担当者名", "相手の呼び名", "予定日時"],
+  "global_rules": {
+    "no_sales": true,
+    "disclose_ai": true,
+    "recording_requires_notice": true,
+    "respect_optout_immediately": true,
+    "no_re_solicitation_after_refusal": true,
+    "calling_hours": { "start": "09:00", "end": "20:00", "timezone": "Asia/Tokyo" },
+    "retry": { "max_attempts": 2, "min_interval_minutes": 240 }
+  },
+  "escalation_triggers": [
+    "保険・金融商品・契約・料金に関する質問",
+    "クレーム・強い不満",
+    "体調・緊急・センシティブな相談",
+    "AIで確認できない個別事情"
+  ],
+  "states": [
+    {
+      "id": "S0_open",
+      "say": "お電話失礼いたします。{事業者名}の{担当者名}に代わって、AI音声でご連絡しております。{相手の呼び名}さまのお電話で間違いないでしょうか。",
+      "then": "本人確認・開示・録音告知の後、用件確認へ",
+      "transitions": {
+        "not_self_or_absent": "S7_absent",
+        "self_confirmed": "S0_consent"
+      }
+    },
+    {
+      "id": "S0_consent",
+      "say": "先日ご反応いただいた件で、お電話の日程確認のご連絡です。内容確認のため録音させていただきます。少しだけお時間よろしいでしょうか。",
+      "transitions": {
+        "recording_declined": "S6_optout_or_human",
+        "busy_now": "S5_reschedule",
+        "ok": "S2_confirm_datetime"
+      }
+    },
+    {
+      "id": "S2_confirm_datetime",
+      "say": "先日お話ししていた初回のお電話について、{予定日時}で予定しておりました。ご都合に変わりはございませんでしょうか。",
+      "transitions": {
+        "keep": "S3_confirmed",
+        "change": "S5_reschedule",
+        "forgot": "S4_soft_explain",
+        "asks_about_insurance_or_product": "S8_escalate",
+        "refuse": "S6_optout"
+      }
+    },
+    {
+      "id": "S3_confirmed",
+      "say": "ありがとうございます。では{予定日時}に、担当の{担当者名}よりお電話いたします。当日はどうぞよろしくお願いいたします。",
+      "result": "confirmed",
+      "terminal": true
+    },
+    {
+      "id": "S4_soft_explain",
+      "say": "失礼いたしました。先日、{事業者名}の発信にご反応いただき、一度お電話でお話しできればとお約束していた件です。改めて短いお電話のお時間をいただけますでしょうか。",
+      "rules": ["保険・商品の勧誘や説明はしない"],
+      "transitions": {
+        "ok": "S5_reschedule",
+        "asks_about_insurance_or_product": "S8_escalate",
+        "refuse": "S6_optout"
+      }
+    },
+    {
+      "id": "S5_reschedule",
+      "say": "ありがとうございます。ご都合のよい日時はございますか。いくつか候補をいただければ、担当より改めて確定のご連絡をいたします。",
+      "capture": "preferred_datetimes",
+      "transitions": {
+        "got_candidates": "S3_confirmed",
+        "undecided": "S6_optout"
+      },
+      "result": "reschedule_requested"
+    },
+    {
+      "id": "S6_optout",
+      "say": "承知いたしました。お忙しいところ失礼いたしました。今後このお電話でのご連絡は控えさせていただきます。ご反応いただき、ありがとうございました。",
+      "set_flags": { "do_not_call": true },
+      "result": "opted_out",
+      "terminal": true
+    },
+    {
+      "id": "S6_optout_or_human",
+      "say": "承知いたしました。では改めて担当者よりご連絡いたします。失礼いたします。",
+      "result": "handoff_human",
+      "terminal": true
+    },
+    {
+      "id": "S7_absent",
+      "say": "{事業者名}の{担当者名}より、お約束のお電話の件でご連絡いたしました。AI音声の自動連絡です。ご都合のよいときに、LINEにてお返事いただけますと幸いです。失礼いたします。",
+      "note": "留守電メッセージ。リトライは最大2回、それ以降は人/LINEへ引き継ぎ自動架電停止。",
+      "result": "no_answer",
+      "terminal": true
+    },
+    {
+      "id": "S8_escalate",
+      "say": "その点は担当の{担当者名}より、あらためて正しくご案内いたします。私ではお答えを控えさせていただきますね。お電話のお時間だけ、先に決めさせていただいてもよろしいでしょうか。",
+      "transitions": {
+        "back_to_scheduling": "S5_reschedule",
+        "refuse": "S6_optout"
+      },
+      "result": "needs_human",
+      "set_flags": { "needs_human_followup": true }
+    }
+  ],
+  "call_log_fields": [
+    "contact_id",
+    "scheduled_datetime",
+    "result",
+    "do_not_call",
+    "needs_human_followup",
+    "preferred_datetimes",
+    "next_action_owner",
+    "next_action_due"
+  ]
+}
